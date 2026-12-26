@@ -73,6 +73,7 @@ func _build_junior_scene() -> PackedScene:
 	model.rotation_degrees.y = 180.0
 	model.scale = Vector3.ONE * 0.5
 	root.add_child(model)
+	model.owner = root
 	_set_owner_recursive(model, root)
 
 	var packed := PackedScene.new()
