@@ -31,8 +31,9 @@ func _run() -> void:
 		return
 
 	junior.name = "Junior"
-	junior.position = Vector3(0.0, 0.55, 8.0)
+	junior.position = Vector3(0.0, 0.0, 8.0)
 	root.add_child(junior)
+	junior.owner = root
 	_set_owner_recursive(junior, root)
 
 	var packed := PackedScene.new()
