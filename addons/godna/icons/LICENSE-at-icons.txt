@@ -1,0 +1,28 @@
+Icons in this folder taken from at-icons v1.5.0 (recoloured to #e0e0e0): play, pause, reverse, scissors,
+floppy_disk, archive_arrow_down, arrow_right_from_bracket, eye, eye_closed, film, film_cartridge, circle,
+square, signal, folder, folder_open, arrows_clockwise, arrow_counterclockwise, arrow_down_to_bracket,
+trash_can, rotate, palette, pipette, circle_half_filled, arrow_clockwise, mirror_horizontally,
+arrow_double_horizontal, arrow_double_vertical, orbit, sun, video_camera, grid_perspective, grid_fine,
+field_of_view, target, link, wave, ruler, video_player, person (person_body).
+
+MIT License
+
+Copyright (c) 2026–present Valentin Fossati (Voxybuns) & contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -1,7 +1,9 @@
 extends CharacterBody3D
 
 const Animator = preload("res://scripts/mixamo_animator.gd")
-const ACTIONS := {KEY_F: "fight", KEY_T: "talk", KEY_C: "sit", KEY_K: "death", KEY_R: "fix", KEY_G: "pickup", KEY_V: "dance"}
+const ACTIONS := {KEY_F: "fight", KEY_T: "talk", KEY_C: "sit", KEY_K: "death", KEY_R: "fix", KEY_G: "pickup", KEY_V: "dance", KEY_X: "roll", KEY_H: "hit", KEY_P: "push", KEY_J: "jab"}
+
+const RECUL := 0.35  # distance entre Junior et le centre de la chaise
 
 @export var walk_speed: float = 1.6
 @export var run_speed: float = 4.0
@@ -21,7 +23,7 @@ func _ready() -> void:
 	animator = Animator.new()
 	var sources := {
 		"idle": "Idle_Loop",
-		"walk": "Walk_Loop",
+		"walk": "Walk_Formal_Loop",
 		"run": "Jog_Fwd_Loop",
 		"jump": "Jump_Loop",
 		"talk": "Idle_Talking_Loop",
@@ -33,6 +35,16 @@ func _ready() -> void:
 		"fix": "Fixing_Kneeling",
 		"pickup": "PickUp_Table",
 		"dance": "Dance_Loop",
+		"ground": "Sitting_Idle_Loop",
+		"crouch": "Crouch_Idle_Loop",
+		"crouch_walk": "Crouch_Fwd_Loop",
+		"sprint": "Sprint_Loop",
+		"roll": "Roll",
+		"hit": "Hit_Chest",
+		"jab": "Punch_Jab",
+		"push": "Push_Loop",
+		"interact": "Interact",
+		"sit_talk": "Sitting_Talking_Loop",
 	}
 	animator.setup(body, sources)
 	animator.animation_finished.connect(_on_animation_finished)
@@ -42,10 +54,43 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.pressed or event.echo or not ACTIONS.has(event.physical_keycode):
 		return
 	var wanted: String = ACTIONS[event.physical_keycode]
-	if action == "sit" and wanted == "sit":
-		play_action("stand")
+	if wanted == "sit":
+		_asseoir()
+	elif action in ["sit", "ground"]:
+		if wanted == "talk" and action == "sit":
+			animator.play("sit_talk")
 	elif action == "" and is_on_floor():
 		play_action(wanted)
+
+
+# Chaise la plus proche (groupe "chaise", son axe Z indique l'avant).
+func chaise_proche() -> Node3D:
+	for chaise: Node3D in get_tree().get_nodes_in_group("chaise"):
+		if Vector2(chaise.global_position.x - global_position.x, chaise.global_position.z - global_position.z).length() < 1.1:
+			return chaise
+	return null
+
+
+func _asseoir() -> void:
+	if action == "sit":
+		play_action("stand")
+	elif action == "ground":
+		action = ""
+	elif action == "" and is_on_floor():
+		var chaise := chaise_proche()
+		if chaise == null:
+			action = "ground"
+			animator.play("ground", 0.6)
+			return
+		# Junior se place devant le siège, se tourne, puis s'assoit.
+		action = "turn"
+		velocity = Vector3.ZERO
+		var avant := chaise.global_basis.z
+		var tween := create_tween().set_parallel()
+		tween.tween_property(self, "global_position", chaise.global_position + avant * RECUL, 0.4)
+		tween.tween_property(body, "rotation:y", lerp_angle(body.rotation.y, atan2(avant.x, avant.z), 1.0), 0.4)
+		animator.play("walk")
+		tween.chain().tween_callback(play_action.bind("sit"))
 
 
 func play_action(animation_name: String) -> void:
@@ -79,7 +124,7 @@ func _physics_process(delta: float) -> void:
 	touch_jump_requested = false
 
 	# Bouger ou sauter interrompt combat, discussion et mort (pas le fait d'être assis).
-	if action in ["fight", "talk", "death", "fix", "pickup", "dance"] and (input != Vector2.ZERO or jump):
+	if action in ["fight", "jab", "talk", "death", "fix", "pickup", "dance", "push", "interact"] and (input != Vector2.ZERO or jump):
 		action = ""
 	if action != "":
 		input = Vector2.ZERO
@@ -90,6 +135,10 @@ func _physics_process(delta: float) -> void:
 
 	var direction := Vector3(input.x, 0.0, input.y)
 	var speed := run_speed if Input.is_key_pressed(KEY_SHIFT) else walk_speed
+	if Input.is_physical_key_pressed(KEY_B):
+		speed = run_speed * 1.5
+	if Input.is_physical_key_pressed(KEY_CTRL):
+		speed = walk_speed * 0.6
 	var target := direction * speed
 	velocity.x = move_toward(velocity.x, target.x, acceleration * delta)
 	velocity.z = move_toward(velocity.z, target.z, acceleration * delta)
@@ -105,6 +154,10 @@ func _update_motion(speed: float) -> void:
 	var wanted := "idle"
 	if not is_on_floor():
 		wanted = "jump"
+	elif Input.is_physical_key_pressed(KEY_CTRL):
+		wanted = "crouch_walk" if speed > 0.15 else "crouch"
+	elif speed > 4.6:
+		wanted = "sprint"
 	elif speed > 2.4:
 		wanted = "run"
 	elif speed > 0.15:

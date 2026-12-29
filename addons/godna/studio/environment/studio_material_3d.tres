@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://dbtkfn6e3fu3e"]
+
+[resource]
+resource_name = "Material.001"
+cull_mode = 1
+anisotropy = -1.0
+ao_enabled = true
+ao_light_affect = 0.36

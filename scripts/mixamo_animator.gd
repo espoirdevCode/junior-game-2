@@ -4,6 +4,9 @@ extends AnimationPlayer
 
 const LIBRARY := "res://Godot/AnimationLibrary_Godot_Standard.glb"
 const FPS := 30.0
+# Posture plus détendue pour la vie de tous les jours (0 = librairie d'origine, 1 = maximum).
+const CALM := ["idle", "walk", "talk"]
+const RELAX := 0.6
 
 # Os de la librairie -> os Mixamo (sans le préfixe "mixamorig").
 const BODY := {
@@ -48,16 +51,23 @@ func setup(model: Node3D, sources: Dictionary) -> void:
 		play("idle")
 
 
-# Certains FBX sont importés en transparence, ce qui abîme visages et habits.
+# Certains FBX sont importés en transparence, ce qui abîme visages, habits et cheveux.
 static func _fix_materials(model: Node3D) -> void:
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		for i in mesh.mesh.get_surface_count():
 			var material := mesh.mesh.surface_get_material(i) as BaseMaterial3D
-			# Les cheveux gardent leur transparence.
-			if material == null or material.resource_name.to_lower().contains("hair"):
+			if material == null:
 				continue
 			material = material.duplicate()
-			material.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+			material.albedo_color.a = 1.0
+			if material.resource_name.to_lower().contains("hair"):
+				# Sans ce mode, le crâne passe à travers les cheveux.
+				material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+			else:
+				# Découpe nette : corps opaque, cils propres.
+				material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				material.alpha_scissor_threshold = 0.5
+			material.cull_mode = BaseMaterial3D.CULL_BACK
 			mesh.set_surface_override_material(i, material)
 
 
@@ -69,6 +79,46 @@ static func _short(bone: String) -> String:
 
 static func _key(bone: String) -> String:
 	return bone.trim_prefix("DEF-").replace(".", "_").to_lower()
+
+
+# Jambes et bras moins écartés, doigts moins serrés.
+func _relax(global_q: Quaternion, t: int, target: Skeleton3D, dst_xf: Transform3D, parent_q: Quaternion) -> Quaternion:
+	var name := _short(target.get_bone_name(t))
+	if name.contains("Hand") and not name.ends_with("Hand"):
+		# Doigts : on les rapproche de la main ouverte.
+		return global_q.slerp(parent_q * _rot(target.get_bone_rest(t)), RELAX)
+	var part := name.trim_prefix("Left").trim_prefix("Right")
+	if not part in ["UpLeg", "Leg", "Arm", "ForeArm"]:
+		return global_q
+	var children := target.get_bone_children(t)
+	if children.is_empty():
+		return global_q
+	# Direction actuelle de l'os dans le repère du modèle.
+	var dst_q := _rot(dst_xf)
+	var local := target.get_bone_rest(children[0]).origin.normalized()
+	var direction := dst_q * global_q * local
+	# On ramène l'os vers la verticale, sans toucher au mouvement avant/arrière.
+	var angle := atan2(direction.x, -direction.y)
+	var amount := RELAX if part.ends_with("Leg") else RELAX * 0.5
+	var fix := Quaternion(Vector3.BACK, -angle * amount)
+	return dst_q.inverse() * fix * dst_q * global_q
+
+
+# Assis par terre, genoux pliés (pose absente de la librairie).
+func _ground(global_q: Quaternion, t: int, target: Skeleton3D, dst_xf: Transform3D) -> Quaternion:
+	var name := _short(target.get_bone_name(t))
+	var side := 0.2 if name.begins_with("Left") else -0.2
+	var wanted := Vector3.ZERO
+	if name.ends_with("UpLeg"):
+		wanted = Vector3(side, 0.35, 0.92)
+	elif name.ends_with("Leg"):
+		wanted = Vector3(0, -0.6, 0.8)
+	var children := target.get_bone_children(t)
+	if wanted == Vector3.ZERO or children.is_empty():
+		return global_q
+	var q := _rot(dst_xf)
+	var direction := q * global_q * target.get_bone_rest(children[0]).origin.normalized()
+	return q.inverse() * Quaternion(direction, wanted.normalized()) * q * global_q
 
 
 static func _bone_map() -> Dictionary:
@@ -203,10 +253,16 @@ func _convert(model: Node3D, target: Skeleton3D, sources: Dictionary) -> Animati
 				var s: int = pairs[t]
 				var delta := (src_q * _rot(poses[s])) * (src_q * _rot(source.get_bone_global_rest(s))).inverse()
 				var global_q: Quaternion = dst_q.inverse() * (delta * align[t] * dst_q * _rot(target.get_bone_global_rest(t)))
+				if alias in CALM:
+					global_q = _relax(global_q, t, target, dst_xf, parent_q)
+				if alias == "ground":
+					global_q = _ground(global_q, t, target, dst_xf)
 				globals.append(global_q)
 				result.rotation_track_insert_key(tracks[t], time, (parent_q.inverse() * global_q).normalized())
 			var moved := src_xf * poses[src_hips].origin - src_hips_rest
 			var position := dst_xf.affine_inverse() * (dst_hips_rest + moved * ratio)
+			if alias == "ground":
+				position = dst_xf.affine_inverse() * Vector3(dst_hips_rest.x, dst_hips_rest.y * 0.17, dst_hips_rest.z)
 			var hips_parent := target.get_bone_parent(hips)
 			if hips_parent >= 0:
 				position = target.get_bone_global_rest(hips_parent).affine_inverse() * position

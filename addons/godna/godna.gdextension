@@ -1,0 +1,10 @@
+[configuration]
+
+entry_symbol = "godna_library_init"
+compatibility_minimum = "4.5"
+reloadable = true
+
+[libraries]
+
+windows.editor.x86_64 = "res://addons/godna/bin/libgodna.windows.editor.x86_64.dll"
+linux.editor.x86_64 = "res://addons/godna/bin/libgodna.linux.editor.x86_64.so"

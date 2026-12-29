@@ -25,7 +25,7 @@ func _ready() -> void:
 	animator = Animator.new()
 	animator.setup(body, {
 		"idle": "Idle_Loop",
-		"walk": "Walk_Loop",
+		"walk": "Walk_Formal_Loop",
 		"talk": "Idle_Talking_Loop",
 	})
 
