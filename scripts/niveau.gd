@@ -24,7 +24,7 @@ const OBSTACLES := [
 	[Vector3(4, 0, -5), Vector3(2, 1, 2), Color("99948a")],  # plateforme
 	[Vector3(-7, 0, -7), Vector3(0.3, 1.6, 5), Color("bf9e6b")],  # clôture
 ]
-const COMMANDES := "ZQSD / flèches : marcher\nMaj + direction : courir\nEspace : sauter\nF : combattre    T : parler\nC : s’asseoir / se relever\nE : tourner    K : tomber"
+const COMMANDES := "ZQSD / flèches : marcher\nMaj + direction : courir\nEspace : sauter\nF : combattre    T : parler\nC : s’asseoir / se relever\nK : tomber    R : réparer\nG : ramasser    V : danser"
 
 var _junior: CharacterBody3D
 var _info: Label

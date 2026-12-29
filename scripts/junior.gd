@@ -1,7 +1,7 @@
 extends CharacterBody3D
 
 const Animator = preload("res://scripts/mixamo_animator.gd")
-const ACTIONS := {KEY_F: "fight", KEY_T: "talk", KEY_C: "sit", KEY_E: "turn_right", KEY_K: "death"}
+const ACTIONS := {KEY_F: "fight", KEY_T: "talk", KEY_C: "sit", KEY_K: "death", KEY_R: "fix", KEY_G: "pickup", KEY_V: "dance"}
 
 @export var walk_speed: float = 1.6
 @export var run_speed: float = 4.0
@@ -18,33 +18,24 @@ var action := ""  # action en cours (combat, assis...), vide si libre
 
 
 func _ready() -> void:
-	_fix_materials()
 	animator = Animator.new()
 	var sources := {
-		"idle": Animator.JUNIOR % "Idle",
-		"walk": Animator.JUNIOR % "Walking",
-		"run": Animator.JUNIOR % "Running",
-		"jump": Animator.JUNIOR % "Running_Jump",
-		"turn_right": Animator.JUNIOR % "Right_Turn",
-		"talk": Animator.COMMON % "Talking",
-		"fight": Animator.COMMON % "Fight",
-		"death": Animator.COMMON % "Death",
-		"sit": Animator.COMMON % "Stand_To_Sit",
-		"stand": Animator.COMMON % "Sit_To_Stand",
+		"idle": "Idle_Loop",
+		"walk": "Walk_Loop",
+		"run": "Jog_Fwd_Loop",
+		"jump": "Jump_Loop",
+		"talk": "Idle_Talking_Loop",
+		"fight": "Punch_Cross",
+		"death": "Death01",
+		"sit": "Sitting_Enter",
+		"sit_idle": "Sitting_Idle_Loop",
+		"stand": "Sitting_Exit",
+		"fix": "Fixing_Kneeling",
+		"pickup": "PickUp_Table",
+		"dance": "Dance_Loop",
 	}
 	animator.setup(body, sources)
 	animator.animation_finished.connect(_on_animation_finished)
-
-
-# Le FBX de Junior est importé en transparence, ce qui abîme son visage.
-func _fix_materials() -> void:
-	for mesh: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
-		for i in mesh.mesh.get_surface_count():
-			var material := mesh.mesh.surface_get_material(i).duplicate() as BaseMaterial3D
-			# Les cheveux gardent leur transparence.
-			if not material.resource_name.to_lower().contains("hair"):
-				material.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-			mesh.set_surface_override_material(i, material)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -64,11 +55,9 @@ func play_action(animation_name: String) -> void:
 
 
 func _on_animation_finished(finished: StringName) -> void:
-	if finished == &"turn_right":
-		# L'animation pivote de 90° : on applique ce pivot au modèle.
-		body.rotation.y -= PI / 2.0
-		animator.play("idle", 0.0)
-	if finished != &"sit" and finished != &"death":  # ces poses restent jusqu’à une nouvelle commande
+	if finished == &"sit":
+		animator.play("sit_idle")  # reste assis jusqu'à la touche C
+	elif finished != &"death":
 		action = ""
 
 
@@ -90,7 +79,7 @@ func _physics_process(delta: float) -> void:
 	touch_jump_requested = false
 
 	# Bouger ou sauter interrompt combat, discussion et mort (pas le fait d'être assis).
-	if action in ["fight", "talk", "death", "turn_right"] and (input != Vector2.ZERO or jump):
+	if action in ["fight", "talk", "death", "fix", "pickup", "dance"] and (input != Vector2.ZERO or jump):
 		action = ""
 	if action != "":
 		input = Vector2.ZERO

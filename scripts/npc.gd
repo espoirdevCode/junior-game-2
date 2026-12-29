@@ -24,9 +24,9 @@ func _ready() -> void:
 	add_child(body)
 	animator = Animator.new()
 	animator.setup(body, {
-		"idle": Animator.COMMON % "Idle",
-		"walk": Animator.COMMON % "Walking",
-		"talk": Animator.COMMON % "Talking",
+		"idle": "Idle_Loop",
+		"walk": "Walk_Loop",
+		"talk": "Idle_Talking_Loop",
 	})
 
 

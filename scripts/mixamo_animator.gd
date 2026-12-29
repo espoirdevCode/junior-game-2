@@ -1,94 +1,217 @@
-# Animateur commun à Junior et aux PNJ (squelettes Mixamo).
+# Applique la Universal Animation Library (Quaternius) aux squelettes Mixamo.
+# Utilisé par Junior et par les PNJ.
 extends AnimationPlayer
 
-const COMMON := "res://assets/characters/animations/common/general_%s.fbx"
-const JUNIOR := "res://assets/characters/animations/specific/junior_ado_%s.fbx"
-const LOOPED := ["idle", "walk", "run", "talk"]
-const IN_PLACE := ["idle", "walk", "run", "jump", "talk", "fight"]
+const LIBRARY := "res://Godot/AnimationLibrary_Godot_Standard.glb"
+const FPS := 30.0
 
-var _skeleton: Skeleton3D
-var _skeleton_path: NodePath
-var _bones: Dictionary = {}  # "Hips" -> "mixamorig9_Hips"
+# Os de la librairie -> os Mixamo (sans le préfixe "mixamorig").
+const BODY := {
+	"hips": "Hips", "spine.001": "Spine", "spine.002": "Spine1", "spine.003": "Spine2",
+	"neck": "Neck", "head": "Head",
+}
+const SIDES := {
+	"shoulder": "Shoulder", "upper_arm": "Arm", "forearm": "ForeArm", "hand": "Hand",
+	"thigh": "UpLeg", "shin": "Leg", "foot": "Foot", "toe": "ToeBase",
+}
+const FINGERS := {
+	"thumb": "Thumb", "f_index": "Index", "f_middle": "Middle", "f_ring": "Ring", "f_pinky": "Pinky",
+}
+# Membres à réaligner : os -> os suivant (corrige l'écart entre les poses de repos).
+const ALIGN := {
+	"Arm": "ForeArm", "ForeArm": "Hand", "Hand": "HandMiddle1", "UpLeg": "Leg", "Leg": "Foot",
+	"HandThumb1": "HandThumb2", "HandThumb2": "HandThumb3",
+	"HandIndex1": "HandIndex2", "HandIndex2": "HandIndex3",
+	"HandMiddle1": "HandMiddle2", "HandMiddle2": "HandMiddle3",
+	"HandRing1": "HandRing2", "HandRing2": "HandRing3",
+	"HandPinky1": "HandPinky2", "HandPinky2": "HandPinky3",
+}
+
+# Une conversion par modèle : les PNJ identiques la partagent.
+static var _cache: Dictionary = {}
 
 
+# sources : {"walk": "Walk_Loop", ...}
 func setup(model: Node3D, sources: Dictionary) -> void:
-	var found := model.find_children("*", "Skeleton3D", true, false)
-	if found.is_empty():
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	if skeletons.is_empty():
 		push_error("Aucun Skeleton3D dans " + model.name)
 		return
-	_skeleton = found[0]
-	for i in _skeleton.get_bone_count():
-		var bone := _skeleton.get_bone_name(i)
-		_bones[_short(bone)] = bone
-	# Le lecteur est ajouté au modèle : les pistes partent de lui.
+	_fix_materials(model)
 	model.add_child(self)
-	_skeleton_path = model.get_path_to(_skeleton)
-	var library := AnimationLibrary.new()
-	for alias in sources:
-		var animation := _retarget(alias, sources[alias])
-		if animation != null:
-			library.add_animation(alias, animation)
-	add_animation_library("", library)
+	var key := model.scene_file_path + str(sources)
+	if not _cache.has(key):
+		_cache[key] = _convert(model, skeletons[0], sources)
+	add_animation_library("", _cache[key])
 	playback_default_blend_time = 0.2
 	if has_animation("idle"):
 		play("idle")
 
 
-func _short(bone: String) -> String:
-	return bone.substr(bone.find("_") + 1) if bone.begins_with("mixamorig") else bone
-
-
-func _retarget(alias: String, path: String) -> Animation:
-	if not ResourceLoader.exists(path):
-		push_warning("Animation absente : " + path)
-		return null
-	var root: Node = (load(path) as PackedScene).instantiate()
-	var players := root.find_children("*", "AnimationPlayer", true, false)
-	var skeletons := root.find_children("*", "Skeleton3D", true, false)
-	if players.is_empty() or skeletons.is_empty() or not players[0].has_animation("mixamo_com"):
-		push_warning("Animation mixamo_com introuvable : " + path)
-		root.free()
-		return null
-
-	var source: Animation = players[0].get_animation("mixamo_com")
-	var source_skeleton: Skeleton3D = skeletons[0]
-	var result := Animation.new()
-	result.length = source.length
-	result.loop_mode = Animation.LOOP_LINEAR if alias in LOOPED else Animation.LOOP_NONE
-
-	for t in source.get_track_count():
-		var type := source.track_get_type(t)
-		var source_bone := String(source.track_get_path(t).get_concatenated_subnames())
-		var short := _short(source_bone)
-		if not _bones.has(short):
-			continue
-		var is_hips := short == "Hips"
-		if type != Animation.TYPE_ROTATION_3D and not (type == Animation.TYPE_POSITION_3D and is_hips):
-			continue
-		var track := result.add_track(type)
-		result.track_set_path(track, NodePath("%s:%s" % [_skeleton_path, _bones[short]]))
-
-		var source_rest := source_skeleton.get_bone_rest(source_skeleton.find_bone(source_bone))
-		var target_rest := _skeleton.get_bone_rest(_skeleton.find_bone(_bones[short]))
-		var count := source.track_get_key_count(t)
-		for k in count:
-			var time := source.track_get_key_time(t, k)
-			var value: Variant = source.track_get_key_value(t, k)
-			if type == Animation.TYPE_ROTATION_3D:
-				result.rotation_track_insert_key(track, time, value)
+# Certains FBX sont importés en transparence, ce qui abîme visages et habits.
+static func _fix_materials(model: Node3D) -> void:
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mesh.mesh.get_surface_count():
+			var material := mesh.mesh.surface_get_material(i) as BaseMaterial3D
+			# Les cheveux gardent leur transparence.
+			if material == null or material.resource_name.to_lower().contains("hair"):
 				continue
-			# Position des hanches : mise à l'échelle du personnage cible.
-			var ratio := target_rest.origin.y / source_rest.origin.y
-			var position: Vector3 = value * ratio
-			if alias in IN_PLACE:
-				position.x = target_rest.origin.x
-				position.z = target_rest.origin.z
-			elif alias == "stand":
-				# Se relever en partant de l'endroit où l'on s'est assis.
-				var last: Vector3 = source.track_get_key_value(t, count - 1) * ratio
-				position.x -= last.x
-				position.z -= last.z
-			result.position_track_insert_key(track, time, position)
+			material = material.duplicate()
+			material.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+			mesh.set_surface_override_material(i, material)
+
+
+static func _short(bone: String) -> String:
+	if bone.begins_with("mixamorig"):
+		return bone.substr(maxi(bone.find("_"), bone.find(":")) + 1)
+	return bone
+
+
+static func _key(bone: String) -> String:
+	return bone.trim_prefix("DEF-").replace(".", "_").to_lower()
+
+
+static func _bone_map() -> Dictionary:
+	var result := {}
+	for k in BODY:
+		result[_key(k)] = BODY[k]
+	for side in [["L", "Left"], ["R", "Right"]]:
+		for k in SIDES:
+			result[_key("%s.%s" % [k, side[0]])] = side[1] + SIDES[k]
+		for k in FINGERS:
+			for i in [1, 2, 3]:
+				result[_key("%s.0%d.%s" % [k, i, side[0]])] = "%sHand%s%d" % [side[1], FINGERS[k], i]
+	return result
+
+
+# Transformation du squelette par rapport à la racine de son modèle.
+static func _to_model(model: Node3D, skeleton: Skeleton3D) -> Transform3D:
+	var result := Transform3D.IDENTITY
+	var node: Node = skeleton
+	while node != model:
+		if node is Node3D:
+			result = (node as Node3D).transform * result
+		node = node.get_parent()
+	return result
+
+
+static func _rot(t: Transform3D) -> Quaternion:
+	return t.basis.orthonormalized().get_rotation_quaternion()
+
+
+func _convert(model: Node3D, target: Skeleton3D, sources: Dictionary) -> AnimationLibrary:
+	var library := AnimationLibrary.new()
+	var root: Node3D = (load(LIBRARY) as PackedScene).instantiate()
+	var player: AnimationPlayer = root.find_children("*", "AnimationPlayer", true, false)[0]
+	var source: Skeleton3D = root.find_children("*", "Skeleton3D", true, false)[0]
+	var src_xf := _to_model(root, source)
+	var dst_xf := _to_model(model, target)
+	var src_q := _rot(src_xf)
+	var dst_q := _rot(dst_xf)
+
+	var target_bones := {}
+	for i in target.get_bone_count():
+		target_bones[_short(target.get_bone_name(i))] = i
+
+	# pairs : indice cible -> indice source
+	var pairs := {}
+	var map := _bone_map()
+	for i in source.get_bone_count():
+		var wanted: String = map.get(_key(source.get_bone_name(i)), "")
+		if target_bones.has(wanted):
+			pairs[target_bones[wanted]] = i
+	if not target_bones.has("Hips") or not pairs.has(target_bones["Hips"]):
+		push_error("Os des hanches introuvable dans " + model.name)
+		root.free()
+		return library
+
+	# Correction de la pose de repos, membre par membre.
+	var align := {}
+	for t: int in pairs:
+		var name := _short(target.get_bone_name(t))
+		var side := "Left" if name.begins_with("Left") else "Right"
+		var part := name.trim_prefix(side)
+		var fix := Quaternion.IDENTITY
+		if ALIGN.has(part) and target_bones.has(side + ALIGN[part]):
+			var child: int = target_bones[side + ALIGN[part]]
+			if pairs.has(child):
+				var a := dst_xf * target.get_bone_global_rest(child).origin - dst_xf * target.get_bone_global_rest(t).origin
+				var b := src_xf * source.get_bone_global_rest(pairs[child]).origin - src_xf * source.get_bone_global_rest(pairs[t]).origin
+				fix = Quaternion(a.normalized(), b.normalized())
+		elif name.ends_with("3") and align.has(target.get_bone_parent(t)):
+			fix = align[target.get_bone_parent(t)]
+		align[t] = fix
+
+	var hips: int = target_bones["Hips"]
+	var src_hips: int = pairs[hips]
+	var src_hips_rest := src_xf * source.get_bone_global_rest(src_hips).origin
+	var dst_hips_rest := dst_xf * target.get_bone_global_rest(hips).origin
+	var ratio := dst_hips_rest.y / src_hips_rest.y
+	var skeleton_path := model.get_path_to(target)
+
+	for alias: String in sources:
+		var source_name: String = sources[alias]
+		if not player.has_animation(source_name):
+			source_name = source_name.trim_suffix("_Loop")  # Godot peut retirer le suffixe
+		if not player.has_animation(source_name):
+			push_warning("Animation absente de la librairie : " + sources[alias])
+			continue
+		var anim := player.get_animation(source_name)
+		var result := Animation.new()
+		result.length = anim.length
+		result.loop_mode = Animation.LOOP_LINEAR if String(sources[alias]).ends_with("_Loop") else Animation.LOOP_NONE
+
+		var tracks := {}
+		for t: int in pairs:
+			tracks[t] = result.add_track(Animation.TYPE_ROTATION_3D)
+			result.track_set_path(tracks[t], NodePath("%s:%s" % [skeleton_path, target.get_bone_name(t)]))
+		var hips_track := result.add_track(Animation.TYPE_POSITION_3D)
+		result.track_set_path(hips_track, NodePath("%s:%s" % [skeleton_path, target.get_bone_name(hips)]))
+
+		var rotations := {}
+		var positions := {}
+		for t in anim.get_track_count():
+			var bone := source.find_bone(String(anim.track_get_path(t).get_concatenated_subnames()))
+			if bone < 0:
+				continue
+			if anim.track_get_type(t) == Animation.TYPE_ROTATION_3D:
+				rotations[bone] = t
+			elif anim.track_get_type(t) == Animation.TYPE_POSITION_3D:
+				positions[bone] = t
+
+		var frames := maxi(1, ceili(anim.length * FPS))
+		for f in frames + 1:
+			var time := minf(f / FPS, anim.length)
+			# 1. Pose de la librairie à cet instant.
+			source.reset_bone_poses()
+			for bone: int in rotations:
+				source.set_bone_pose_rotation(bone, anim.rotation_track_interpolate(rotations[bone], time))
+			for bone: int in positions:
+				source.set_bone_pose_position(bone, anim.position_track_interpolate(positions[bone], time))
+			var poses: Array[Transform3D] = []
+			for i in source.get_bone_count():
+				var parent := source.get_bone_parent(i)
+				poses.append(source.get_bone_pose(i) if parent < 0 else poses[parent] * source.get_bone_pose(i))
+			# 2. Report du mouvement sur le squelette Mixamo.
+			var globals: Array[Quaternion] = []
+			for t in target.get_bone_count():
+				var parent := target.get_bone_parent(t)
+				var parent_q := Quaternion.IDENTITY if parent < 0 else globals[parent]
+				if not pairs.has(t):
+					globals.append(parent_q * _rot(target.get_bone_rest(t)))
+					continue
+				var s: int = pairs[t]
+				var delta := (src_q * _rot(poses[s])) * (src_q * _rot(source.get_bone_global_rest(s))).inverse()
+				var global_q: Quaternion = dst_q.inverse() * (delta * align[t] * dst_q * _rot(target.get_bone_global_rest(t)))
+				globals.append(global_q)
+				result.rotation_track_insert_key(tracks[t], time, (parent_q.inverse() * global_q).normalized())
+			var moved := src_xf * poses[src_hips].origin - src_hips_rest
+			var position := dst_xf.affine_inverse() * (dst_hips_rest + moved * ratio)
+			var hips_parent := target.get_bone_parent(hips)
+			if hips_parent >= 0:
+				position = target.get_bone_global_rest(hips_parent).affine_inverse() * position
+			result.position_track_insert_key(hips_track, time, position)
+		library.add_animation(alias, result)
 
 	root.free()
-	return result
+	return library
