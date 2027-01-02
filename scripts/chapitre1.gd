@@ -50,8 +50,13 @@ func _maison_interieur() -> void:
 	devant.position = Vector3(0, 1.4, 4)
 	add_child(devant)
 	_forme(devant, Vector3(11, 2.8, 0.2))
-	_bloc(Vector3(3.8, 0, -2.7), Vector3(2, 0.5, 2.2), Color("6b4a32"))  # lit
-	_visuel(self, Vector3(3.8, 0.56, -2.7), Vector3(1.9, 0.12, 2.1), Color("e9e2d0"))
+	var lit := Node3D.new()
+	lit.name = "LitJunior"
+	lit.position = Vector3(3.8, 0, -2.7)
+	lit.add_to_group("lit")
+	add_child(lit)
+	_bloc(Vector3.ZERO, Vector3(2, 0.5, 2.2), Color("6b4a32"), lit)
+	_visuel(lit, Vector3(0, 0.56, 0), Vector3(1.9, 0.12, 2.1), Color("e9e2d0"))
 	_visuel(self, Vector3(1.6, 1.6, -3.88), Vector3(1.2, 0.9, 0.05), Color("8cc4e8"))  # fenêtre
 	_visuel(self, Vector3(-3.8, 1.05, -3.88), Vector3(1.1, 2.1, 0.05), Color("4a2d18"))  # porte
 	_bloc(Vector3(0.2, 0, -0.6), Vector3(1.4, 0.75, 0.8), Color("7a4a24"))  # table
