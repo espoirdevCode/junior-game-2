@@ -167,7 +167,7 @@ func _aide() -> void:
 	_dialogue = _texte(calque, Control.PRESET_BOTTOM_WIDE)
 	var boutons := HBoxContainer.new()  # pour le téléphone
 	calque.add_child(boutons)
-	for b in [["Action (E)", _interagir], ["S’asseoir (C)", func(): if not _cinema and _ligne < 0: _junior._asseoir()]]:
+	for b in [["Action (E)", _interagir], ["S’asseoir (C)", func(): if not _cinema and _ligne < 0: _junior._asseoir()], ["Dormir (L)", func(): if not _cinema and _ligne < 0: _junior._dormir()]]:
 		var bouton := Button.new()
 		bouton.text = b[0]
 		bouton.focus_mode = Control.FOCUS_NONE
@@ -276,6 +276,8 @@ func _process(_delta: float) -> void:
 		_dialogue.text = "Appuie sur E"
 	elif _junior.action in ["sit", "ground"]:
 		_dialogue.text = "C : se relever"
+	elif _junior.lit_proche() != null:
+		_dialogue.text = "L : s’allonger / se réveiller"
 	elif _junior.chaise_proche() != null:
 		_dialogue.text = "C : s’asseoir sur la chaise"
 	else:
