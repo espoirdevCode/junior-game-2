@@ -1,7 +1,7 @@
 extends CharacterBody3D
 
 const Animator = preload("res://scripts/mixamo_animator.gd")
-const ACTIONS := {KEY_F: "fight", KEY_T: "talk", KEY_C: "sit", KEY_K: "death", KEY_R: "fix", KEY_G: "pickup", KEY_V: "dance", KEY_X: "roll", KEY_H: "hit", KEY_P: "push", KEY_J: "jab"}
+const ACTIONS := {KEY_F: "fight", KEY_T: "talk", KEY_C: "sit", KEY_K: "death", KEY_L: "sleep", KEY_R: "fix", KEY_G: "pickup", KEY_V: "dance", KEY_X: "roll", KEY_H: "hit", KEY_P: "push", KEY_J: "jab"}
 
 const RECUL := 0.35  # distance entre Junior et le centre de la chaise
 
@@ -17,6 +17,7 @@ var animator: AnimationPlayer
 var action := ""  # action en cours (combat, assis...), vide si libre
 
 @onready var body: Node3D = $CorpsJunior
+@onready var collision: CollisionShape3D = $CollisionShape3D
 
 
 func _ready() -> void:
@@ -56,6 +57,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var wanted: String = ACTIONS[event.physical_keycode]
 	if wanted == "sit":
 		_asseoir()
+	elif wanted == "sleep":
+		_dormir()
 	elif action in ["sit", "ground"]:
 		if wanted == "talk" and action == "sit":
 			animator.play("sit_talk")
@@ -93,6 +96,33 @@ func _asseoir() -> void:
 		tween.chain().tween_callback(play_action.bind("sit"))
 
 
+# Le lit est un objet du décor (groupe "lit"). L'animation Death01 est réutilisée provisoirement : sa pose finale est allongée.
+func lit_proche() -> Node3D:
+	for lit: Node3D in get_tree().get_nodes_in_group("lit"):
+		if Vector2(lit.global_position.x - global_position.x, lit.global_position.z - global_position.z).length() < 1.5:
+			return lit
+	return null
+
+
+func _dormir() -> void:
+	if action == "sleep":
+		action = "waking"
+		animator.play_backwards("death")
+		return
+	if action != "" or not is_on_floor():
+		return
+	var lit := lit_proche()
+	if lit == null:
+		return
+	velocity = Vector3.ZERO
+	global_position = lit.global_position + Vector3(0, 0.62, 0.3)
+	body.rotation.y = lit.global_rotation.y
+	collision.set_deferred("disabled", true)
+	set_physics_process(false)
+	action = "sleep"
+	animator.play("death")
+
+
 func play_action(animation_name: String) -> void:
 	if animator.has_animation(animation_name):
 		action = animation_name
@@ -100,7 +130,14 @@ func play_action(animation_name: String) -> void:
 
 
 func _on_animation_finished(finished: StringName) -> void:
-	if finished == &"sit":
+	if finished == &"death" and action == "sleep":
+		animator.pause()
+	elif finished == &"death" and action == "waking":
+		action = ""
+		collision.set_deferred("disabled", false)
+		set_physics_process(true)
+		animator.play("idle")
+	elif finished == &"sit":
 		animator.play("sit_idle")  # reste assis jusqu'à la touche C
 	elif finished != &"death":
 		action = ""
